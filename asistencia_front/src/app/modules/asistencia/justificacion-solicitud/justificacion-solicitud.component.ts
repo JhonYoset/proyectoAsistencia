@@ -1,0 +1,94 @@
+import { Component, OnInit } from '@angular/core';
+import { FormGroup, FormControl, Validators } from '@angular/forms';
+import { JustificacionService } from 'src/app/services/justificacion.service';
+
+@Component({
+  selector: 'app-justificacion-solicitud',
+  templateUrl: './justificacion-solicitud.component.html',
+  styleUrls: ['./justificacion-solicitud.component.css']
+})
+export class JustificacionSolicitudComponent implements OnInit {
+  formJustificacion = new FormGroup({
+    fecha: new FormControl('', [Validators.required]),
+    tipo: new FormControl('TARDANZA', [Validators.required]),
+    motivo: new FormControl('', [Validators.required, Validators.minLength(10)])
+  });
+
+  cargando = false;
+  mensaje = '';
+  error = '';
+
+  constructor(private justificacionService: JustificacionService) {}
+
+  ngOnInit(): void {
+    const hoy = new Date().toISOString().split('T')[0];
+    this.formJustificacion.patchValue({ fecha: hoy });
+  }
+
+  solicitarJustificacion(): void {
+    Object.keys(this.formJustificacion.controls).forEach(key => {
+      this.formJustificacion.get(key)?.markAsTouched();
+    });
+
+    if (!this.formJustificacion.valid) {
+      this.error = 'Por favor completa todos los campos correctamente';
+      return;
+    }
+
+    this.cargando = true;
+    this.mensaje = '';
+    this.error = '';
+
+    const justificacion = {
+      fecha: this.formJustificacion.value.fecha!,
+      tipo: this.formJustificacion.value.tipo!,
+      motivo: this.formJustificacion.value.motivo!.trim()
+    };
+
+
+    this.justificacionService.solicitarJustificacion(justificacion).subscribe({
+      next: (response) => {
+        this.mensaje = `✅ Justificación enviada correctamente\n` +
+                      `ID: ${response.id}\n` +
+                      `Estado: ${response.estado}`;
+        
+       
+        this.formJustificacion.reset({
+          tipo: 'TARDANZA',
+          fecha: new Date().toISOString().split('T')[0]
+        });
+        
+        this.cargando = false;
+      },
+      error: (err) => {
+        
+        if (err.error && typeof err.error === 'object' && err.error.mensaje) {
+          this.error = err.error.mensaje;
+        } else if (err.error && typeof err.error === 'string') {
+          this.error = err.error;
+        } else if (err.message) {
+          this.error = err.message;
+        } else {
+          this.error = 'Error al enviar la justificación. Verifica la consola para más detalles.';
+        }
+        
+        this.cargando = false;
+      }
+    });
+  }
+
+  get fechaInvalida(): boolean {
+    const control = this.formJustificacion.get('fecha');
+    return !!(control?.invalid && control?.touched);
+  }
+
+  get motivoInvalido(): boolean {
+    const control = this.formJustificacion.get('motivo');
+    return !!(control?.invalid && control?.touched);
+  }
+
+  get caracteresRestantes(): number {
+    const motivo = this.formJustificacion.get('motivo')?.value || '';
+    return Math.max(0, 10 - motivo.length);
+  }
+}
